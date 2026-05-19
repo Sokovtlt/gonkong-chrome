@@ -104,7 +104,7 @@ function replaceBlockedText() {
 
             el.innerHTML = el.innerHTML.replace(
                 /заблокировал вас/g,
-                "мой текст"
+                "тупой долбоёб"
             );
         }
     });
