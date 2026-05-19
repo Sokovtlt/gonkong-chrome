@@ -1,20 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "Gonkong Modifier",
-  "version": "1.0",
-  "description": "Изменение текста и отображение алиасов пользователей",
+  "name": "Gonkong Users Tracker",
+  "version": "3.0",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://gonkong.me/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  },
   "content_scripts": [
     {
       "matches": ["https://gonkong.me/*"],
       "js": ["content.js"],
-      "css": ["styles.css"],
-      "run_at": "document_idle"
-    }
-  ],
-  "web_accessible_resources": [
-    {
-      "resources": ["users.json"],
-      "matches": ["https://gonkong.me/*"]
+      "css": ["styles.css"]
     }
   ]
 }

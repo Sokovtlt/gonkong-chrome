@@ -1,79 +1,126 @@
-let usersData = {};
+const STORAGE_KEY = "gonkong_users";
 
-async function loadUsers() {
-    try {
-        const url = chrome.runtime.getURL("users.json");
-        const response = await fetch(url);
-        const data = await response.json();
+async function getUsers() {
+    return new Promise(resolve => {
+        chrome.storage.local.get([STORAGE_KEY], result => {
+            resolve(result[STORAGE_KEY] || {});
+        });
+    });
+}
 
-        usersData = data.users || {};
+async function saveUsers(users) {
+    return new Promise(resolve => {
+        chrome.storage.local.set({
+            [STORAGE_KEY]: users
+        }, resolve);
+    });
+}
 
-        console.log("Users loaded:", usersData);
-    } catch (e) {
-        console.error("Ошибка загрузки users.json", e);
+function extractUserId(url) {
+    const match = url.match(/\/u\/(\d+)-/);
+    return match ? match[1] : null;
+}
+
+async function processUsers() {
+
+    const users = await getUsers();
+
+    const links = document.querySelectorAll('a[href*="/u/"]');
+
+    let changed = false;
+
+    links.forEach(link => {
+
+        if (link.dataset.processed) return;
+
+        const userId = extractUserId(link.href);
+
+        if (!userId) return;
+
+        const nameElement = link.querySelector(".font-medium");
+
+        if (!nameElement) return;
+
+        const currentName = nameElement.textContent.trim();
+
+        // Если юзера ещё нет
+        if (!users[userId]) {
+            users[userId] = {
+                1: currentName
+            };
+
+            changed = true;
+        } else {
+
+            // Получаем все существующие ники
+            const existingNames = Object.values(users[userId]);
+
+            // Если текущего ника нет → добавляем
+            if (!existingNames.includes(currentName)) {
+
+                const nextIndex =
+                    Math.max(...Object.keys(users[userId]).map(Number)) + 1;
+
+                users[userId][nextIndex] = currentName;
+
+                changed = true;
+            }
+        }
+
+        // Показываем алиасы кроме текущего
+        const aliases = Object
+            .values(users[userId])
+            .filter(name => name !== currentName);
+
+        if (aliases.length > 0) {
+
+            const span = document.createElement("span");
+
+            span.className = "gonkong-aliases";
+
+            span.textContent =
+                ` [${aliases.join(" | ")}]`;
+
+            nameElement.appendChild(span);
+        }
+
+        link.dataset.processed = "1";
+    });
+
+    if (changed) {
+        await saveUsers(users);
+
+        console.log("Users updated", users);
     }
 }
 
 function replaceBlockedText() {
-    const elements = document.querySelectorAll("div");
 
-    elements.forEach(el => {
+    document.querySelectorAll("div").forEach(el => {
+
         if (!el.textContent) return;
 
         if (el.textContent.includes("заблокировал вас")) {
 
             el.innerHTML = el.innerHTML.replace(
                 /заблокировал вас/g,
-                "тупой долбоёб"
+                "мой текст"
             );
         }
     });
 }
 
-function processUserLinks() {
-
-    const links = document.querySelectorAll('a[href*="gonkong.me/u/"]');
-
-    links.forEach(link => {
-
-        if (link.dataset.aliasProcessed) return;
-
-        const match = link.href.match(/\/u\/(\d+)-/);
-
-        if (!match) return;
-
-        const userId = match[1];
-
-        if (!usersData[userId]) return;
-
-        const aliases = Object.values(usersData[userId]);
-
-        if (!aliases.length) return;
-
-        const aliasSpan = document.createElement("span");
-        aliasSpan.className = "gonkong-aliases";
-        aliasSpan.textContent = `[${aliases.join(" | ")}]`;
-
-        const nameDiv = link.querySelector(".font-medium");
-
-        if (nameDiv) {
-            nameDiv.appendChild(aliasSpan);
-        }
-
-        link.dataset.aliasProcessed = "1";
-    });
-}
-
 async function init() {
 
-    await loadUsers();
+    await processUsers();
 
     replaceBlockedText();
-    processUserLinks();
 
-    const observer = new MutationObserver(() => {
+    const observer = new MutationObserver(async () => {
+
+        await processUsers();
+
         replaceBlockedText();
-        processUserLinks();
     });
 
     observer.observe(document.body, {
